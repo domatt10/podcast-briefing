@@ -23,7 +23,7 @@ from pathlib import Path
 import feedparser
 from bs4 import BeautifulSoup
 
-from config import ROOT
+from config import FEED_USER_AGENT, ROOT
 from news import _article_text
 from state import clear_feed_failure, record_feed_failure
 from summarise import _baseline, _call_with_backoff, genai, model_ladder
@@ -175,7 +175,7 @@ def clean_title(raw: str, source_title: str) -> str:
 
 
 def fetch_candidates(cfg: dict, state: dict) -> tuple[list[dict], list[str]]:
-    """Returns (fresh unseen items, names of feeds that are empty at source).
+    """Returns (fresh unseen items, names of feeds yielding nothing, with why).
 
     Research feeds carry a longer lookback than daily commentary, because a
     report keeps its value for days and a comment piece does not.
@@ -193,18 +193,39 @@ def fetch_candidates(cfg: dict, state: dict) -> tuple[list[dict], list[str]]:
         kind = feed_cfg.get("kind", "commentary")
         cutoff = now - windows.get(kind, windows["commentary"])
         try:
-            parsed = feedparser.parse(feed_cfg["url"])
-            # A feed that parses cleanly and carries NOTHING is the dangerous
-            # case: it logs "0 fresh", which looks exactly like a quiet day,
-            # and contributes nothing for months. LabourList did this - a
-            # valid 1.1KB RSS document with zero <item> elements. Separate the
-            # two so an empty feed is loud and a quiet one is not.
+            parsed = feedparser.parse(feed_cfg["url"], agent=FEED_USER_AGENT)
+            # A feed that yields nothing is the dangerous case: it logs
+            # "0 fresh", which looks exactly like a quiet day, and contributes
+            # nothing for months. But there are TWO ways to yield nothing and
+            # they need different answers, which the first version of this
+            # check got wrong - it called both "empty at source" and sent the
+            # reader chasing healthy feeds.
+            #
+            #   - genuinely empty: HTTP 200, well-formed, zero items. Nothing
+            #     to fix our end; the publisher has emptied it (LabourList).
+            #   - unreachable: feedparser does NOT raise on HTTP errors. A 403,
+            #     429 or 5xx comes back as a normal result with zero entries
+            #     and a status code, so it is indistinguishable from empty
+            #     unless you look. offshoreWIND.biz answers 429 to an
+            #     identified feed reader; two others return 200 locally and
+            #     nothing from CI, which points at the runner's IP.
+            #
+            # Report the status either way, so the next one of these is
+            # diagnosable from the log instead of from a laptop a week later.
             if not parsed.entries:
+                status = parsed.get("status")
                 runs = record_feed_failure(state, f"print:{feed_cfg['name']}")
-                print(f"[in-print] {feed_cfg['name']}: EMPTY FEED - parsed fine, "
-                      f"zero entries ({runs} run(s) in a row)")
+                if status and status >= 400:
+                    why, note = f"UNREACHABLE (HTTP {status})", f"unreachable, HTTP {status}"
+                elif parsed.get("bozo"):
+                    exc = type(parsed.get("bozo_exception")).__name__
+                    why, note = f"UNPARSEABLE ({exc})", f"unparseable ({exc})"
+                else:
+                    why, note = f"EMPTY at source (HTTP {status})", "empty at source"
+                print(f"[in-print] {feed_cfg['name']}: {why}, zero entries "
+                      f"({runs} run(s) in a row)")
                 if runs >= cfg["filtering"]["flag_feed_after_failures"]:
-                    empty.append(feed_cfg["name"])
+                    empty.append(f"{feed_cfg['name']} ({note})")
                 continue
             clear_feed_failure(state, f"print:{feed_cfg['name']}")
             fresh = 0
@@ -404,7 +425,7 @@ def _realise(data, pool, cfg, archive, models, max_items, cap, lane):
 
 def fetch_in_print(cfg: dict, archive: Path, state: dict) -> tuple[list[dict], list[str], list[str]]:
     """Returns (render-ready items, url_hashes of ALL candidates considered,
-    footer notes for any feed that is empty at source).
+    footer notes for any feed yielding nothing, each saying why).
     The caller marks hashes seen only after a successful send, so held days
     re-consider the same stories tomorrow.
 
@@ -417,7 +438,7 @@ def fetch_in_print(cfg: dict, archive: Path, state: dict) -> tuple[list[dict], l
     less rather than padding itself to fill slots.
     """
     candidates, empty_feeds = fetch_candidates(cfg, state)
-    notes = [f"Print feed empty at source: {n}" for n in empty_feeds]
+    notes = [f"Print feed yielding nothing: {n}" for n in empty_feeds]
     if not candidates:
         return [], [], notes
 

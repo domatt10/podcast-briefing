@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 
 import feedparser
 
+from config import FEED_USER_AGENT
+
 # Trailer/teaser junk that isn't caught by the duration filter (spec App. B).
 JUNK_TITLE = re.compile(r"\b(trailer|teaser|preview|introducing|coming soon)\b", re.I)
 
@@ -66,7 +68,7 @@ def fetch_episodes(feed_cfg: dict, filtering: dict | None = None) -> list[Episod
     Skipped as junk: entries without an audio enclosure, trailer/teaser titles,
     and anything shorter than min_duration_secs (unknown durations are kept).
     """
-    parsed = feedparser.parse(feed_cfg["url"])
+    parsed = feedparser.parse(feed_cfg["url"], agent=FEED_USER_AGENT)
     if parsed.bozo and not parsed.entries:
         raise RuntimeError(f"Feed unreadable: {feed_cfg['name']} ({parsed.bozo_exception})")
 

@@ -22,7 +22,7 @@ from html import escape
 import feedparser
 from bs4 import BeautifulSoup
 
-from config import archive_dir, load_config
+from config import FEED_USER_AGENT, archive_dir, load_config
 from emailer import send_email
 from news import _article_text
 from summarise import _call_with_backoff, genai, model_ladder
@@ -95,7 +95,7 @@ def fetch_geography(geo: dict, recency: str) -> list[dict]:
             + "&hl=en-GB&gl=GB&ceid=GB:en"
         )
         try:
-            parsed = feedparser.parse(url)
+            parsed = feedparser.parse(url, agent=FEED_USER_AGENT)
         except Exception as e:
             print(f"[cw] feed failed ({type(e).__name__}) for {geo['name']} - skipping query")
             continue

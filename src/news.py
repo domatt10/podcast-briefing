@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import feedparser
+
+from config import FEED_USER_AGENT
 import requests
 from bs4 import BeautifulSoup
 
@@ -81,7 +83,7 @@ def fetch_news(cfg: dict, archive: Path) -> int:
     total = 0
     for feed_cfg in cfg.get("news_feeds", []):
         try:
-            parsed = feedparser.parse(feed_cfg["url"])
+            parsed = feedparser.parse(feed_cfg["url"], agent=FEED_USER_AGENT)
             if not parsed.entries:
                 print(f"[news] {feed_cfg['name']}: no entries - skipping")
                 continue

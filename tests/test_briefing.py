@@ -359,7 +359,7 @@ def test_updated_only_feed_entries_are_still_ingested(monkeypatch=None):
         ]
 
     real = mod.feedparser.parse
-    mod.feedparser.parse = lambda url: FakeParsed()
+    mod.feedparser.parse = lambda url, agent=None: FakeParsed()
     try:
         cfg = {
             "in_print": {"lookback_hours": 30},
@@ -395,7 +395,7 @@ def test_nature_feeds_get_the_long_lookback_not_the_daily_one():
         ]
 
     real = mod.feedparser.parse
-    mod.feedparser.parse = lambda url: FakeParsed()
+    mod.feedparser.parse = lambda url, agent=None: FakeParsed()
     try:
         base = {"in_print": {"lookback_hours": 30, "nature_lookback_hours": 168},
                 "filtering": {"flag_feed_after_failures": 3}}
@@ -509,18 +509,19 @@ def test_glossary_holds_the_terms_whisper_actually_gets_wrong():
         )
 
 
-def test_an_empty_feed_is_flagged_and_a_quiet_one_is_not():
+def test_a_feed_yielding_nothing_is_flagged_and_a_quiet_one_is_not():
     """LabourList served a valid 1.1KB RSS document with zero items for an
     unknown length of time. It logged "0 fresh" every run, which is exactly
-    what a quiet feed logs, so nothing ever surfaced. These must look
-    different."""
+    what a quiet feed logs, so nothing ever surfaced."""
     import in_print as mod
 
     class Empty:
         entries = []
+        def get(self, k, d=None): return {"status": 200, "bozo": False}.get(k, d)
 
     class Quiet:  # has content, just nothing inside the lookback window
         entries = [{"link": "https://x/old", "title": "Old", "published_parsed": (2020, 1, 1, 0, 0, 0, 0, 1, 0)}]
+        def get(self, k, d=None): return {"status": 200, "bozo": False}.get(k, d)
 
     cfg = {
         "in_print": {"lookback_hours": 30},
@@ -528,14 +529,50 @@ def test_an_empty_feed_is_flagged_and_a_quiet_one_is_not():
         "print_feeds": [{"name": "DeadFeed", "url": "e"}, {"name": "QuietFeed", "url": "q"}],
     }
     real = mod.feedparser.parse
-    mod.feedparser.parse = lambda url: Empty() if url == "e" else Quiet()
+    mod.feedparser.parse = lambda url, agent=None: Empty() if url == "e" else Quiet()
     try:
         items, empty = mod.fetch_candidates(cfg, {})
     finally:
         mod.feedparser.parse = real
 
     assert items == [], "neither feed has anything fresh"
-    assert empty == ["DeadFeed"], f"only the empty feed should be flagged, got {empty}"
+    assert empty == ["DeadFeed (empty at source)"], empty
+
+
+def test_a_blocked_feed_is_not_reported_as_empty():
+    """THE BUG THIS REPLACES. feedparser does not raise on HTTP errors - a 429
+    comes back as a normal result with zero entries, so the first version of
+    this check called three healthy-but-blocked feeds "empty at source" and
+    sent the reader looking for a publisher problem that did not exist.
+    offshoreWIND.biz answers 429 to an identified feed reader; it is NOT
+    empty, and the footer has to say so."""
+    import in_print as mod
+
+    class Blocked:
+        entries = []
+        def get(self, k, d=None): return {"status": 429, "bozo": True}.get(k, d)
+
+    class Broken:
+        entries = []
+        def get(self, k, d=None):
+            return {"status": 200, "bozo": True, "bozo_exception": ValueError("bad xml")}.get(k, d)
+
+    cfg = {
+        "in_print": {"lookback_hours": 30},
+        "filtering": {"flag_feed_after_failures": 1},
+        "print_feeds": [{"name": "Blocked", "url": "b"}, {"name": "Broken", "url": "x"}],
+    }
+    real = mod.feedparser.parse
+    mod.feedparser.parse = lambda url, agent=None: Blocked() if url == "b" else Broken()
+    try:
+        _, empty = mod.fetch_candidates(cfg, {})
+    finally:
+        mod.feedparser.parse = real
+
+    assert empty == ["Blocked (unreachable, HTTP 429)", "Broken (unparseable (ValueError))"], empty
+    assert not any("empty at source" in n for n in empty), (
+        "a blocked or malformed feed must never be reported as empty at source"
+    )
 
 
 def test_empty_feed_notes_reach_the_footer_even_on_a_blank_day():
@@ -546,6 +583,7 @@ def test_empty_feed_notes_reach_the_footer_even_on_a_blank_day():
 
     class Empty:
         entries = []
+        def get(self, k, d=None): return {"status": 200, "bozo": False}.get(k, d)
 
     cfg = {
         "in_print": {"lookback_hours": 30},
@@ -554,14 +592,14 @@ def test_empty_feed_notes_reach_the_footer_even_on_a_blank_day():
         "gemini": {},
     }
     real = mod.feedparser.parse
-    mod.feedparser.parse = lambda url: Empty()
+    mod.feedparser.parse = lambda url, agent=None: Empty()
     try:
         items, hashes, notes = mod.fetch_in_print(cfg, ROOT, {})
     finally:
         mod.feedparser.parse = real
 
     assert items == [] and hashes == []
-    assert notes == ["Print feed empty at source: DeadFeed"], notes
+    assert notes == ["Print feed yielding nothing: DeadFeed (empty at source)"], notes
 
 
 # --- backfill show filter ----------------------------------------------------

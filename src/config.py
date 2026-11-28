@@ -35,3 +35,10 @@ def archive_dir(cfg: dict) -> Path:
     d = Path(os.environ.get("ARCHIVE_DIR") or data_dir(cfg))
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+# Feed readers are expected to identify themselves, and feedparser's stock
+# user-agent is widely blocked by WAFs. This names the client honestly - it is
+# NOT a browser string, and must never become one: a site that answers a
+# browser but refuses an identified reader is telling us something, and the
+# answer to that is to stop fetching it, not to pretend to be Chrome.
+FEED_USER_AGENT = "podcast-briefing/1.0 (+https://github.com/domatt10/podcast-briefing)"
