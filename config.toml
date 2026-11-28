@@ -119,9 +119,15 @@ nature_max_per_source = 2
 name = "Carbon Brief"
 url = "https://www.carbonbrief.org/feed/"
 
-[[print_feeds]]
-name = "offshoreWIND.biz"
-url = "https://www.offshorewind.biz/feed/"
+# REMOVED 2026-11-28: offshoreWIND.biz. It began answering HTTP 429 to an
+# identified feed reader around 25 November, having worked until the 24th, and
+# serves a browser fine. Dropped at the reader's request rather than
+# impersonating a browser to get past it. Its 29 archived articles were
+# complete, not paywall teasers, so nothing it delivered was corrupted.
+# If it is ever restored, note that 23 of those 29 carried a trailing house ad
+# ("Offshore Wind is read by thousands of professionals every day...") inside
+# the scraped body, which the quote stage could in principle have selected.
+# url = "https://www.offshorewind.biz/feed/"
 
 [[print_feeds]]
 name = "ConservativeHome"

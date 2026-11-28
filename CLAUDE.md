@@ -69,7 +69,7 @@ Three products run from this repository, all live:
 
 1. **Daily briefing** — 26 podcast feeds, external trigger plus backup cron.
    News layer (BBC RSS ×3, Politico via IMAP) feeding the archive — note that
-   news feeds NEVER reach the email; "In print" layer over 22 commentary,
+   news feeds NEVER reach the email; "In print" layer over 23 commentary,
    research and nature feeds; `index.md` updated per episode. Six streams; see
    `summarise.STREAMS`, which is the authority, not this list.
 2. **Archive and search** — private archive repository, 1,552 transcripts from

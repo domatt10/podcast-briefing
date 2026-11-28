@@ -69,7 +69,7 @@ briefing usually means editing these, not the code.
 
 **Daily briefing** — the trigger is **external**: cron-job.org fires a
 `workflow_dispatch` at 03:47 UTC. GitHub's own `schedule:` is a single backup
-entry. Email lands 06:00–07:30 UK. 26 podcast feeds and 22 print feeds
+entry. Email lands 06:00–07:30 UK. 26 podcast feeds and 23 print feeds
 (counts as at 2026-11-21 — `config.toml` is the only authority).
 
 **Archive** (as at 2026-11-21) — 1,552 transcripts from 2025-12-28, roughly
