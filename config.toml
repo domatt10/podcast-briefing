@@ -133,6 +133,20 @@ url = "https://www.carbonbrief.org/feed/"
 name = "ConservativeHome"
 url = "https://conservativehome.com/feed/"
 
+# LabourList's feed is EMPTY but the site is NOT dead - checked 2026-12-03:
+# the homepage carries 22 current articles while /feed/, /feed/atom/,
+# /feed/rss2/, ?feed=atom AND the WordPress REST API all return HTTP 200 with
+# zero items. Category feeds 404; the sitemap works fine (45 entries). That
+# pattern says misconfigured, not closed - a site refusing readers answers 403
+# or 404 rather than serving valid empty RSS.
+#
+# The intended fix is NOT another feed path. LabourList runs a daily email
+# (actionnetwork.org/forms/labourlist-daily-email), and this repo already
+# ingests a newsletter over Gmail IMAP in src/politico.py - 113 lines. The
+# plan is to generalise that to a list of labelled newsletters and read
+# LabourList the same way: legitimate, full text, so quotes work properly.
+# Deferred 2026-12-03 at the reader's request; he reads it himself anyway.
+# Left in place deliberately so the daily footer line keeps the gap visible.
 [[print_feeds]]
 name = "LabourList"
 url = "https://labourlist.org/feed/"
@@ -179,10 +193,11 @@ name = "E3G"
 url = "https://www.e3g.org/feed/"
 kind = "research"
 
-[[print_feeds]]
-name = "Social Market Foundation"
-url = "https://www.smf.co.uk/feed/"
-kind = "research"
+# REMOVED 2026-12-03: Social Market Foundation. Returns HTTP 403 to the CI
+# runner on every run - 12 consecutive - while serving this machine normally,
+# so the block is on GitHub's datacentre IPs and there is nothing to fix at
+# our end. Not empty, not broken: unreachable from where the briefing runs.
+# url = "https://www.smf.co.uk/feed/"
 
 [[print_feeds]]
 name = "Bright Blue"
@@ -232,9 +247,11 @@ headline_only = true
 name = "The Conversation (UK politics)"
 url = "https://theconversation.com/uk/politics/articles.atom"
 
-[[print_feeds]]
-name = "Comment is Freed"
-url = "https://samf.substack.com/feed"
+# REMOVED 2026-12-03: Comment is Freed (Sam Freedman). Same story as the SMF
+# feed above - HTTP 403 to the CI runner on every run, fine from a laptop.
+# Substack fronts its feeds behind a WAF that blocks datacentre IPs. Worth
+# re-testing if the briefing ever moves off GitHub-hosted runners.
+# url = "https://samf.substack.com/feed"
 
 # Wales, in the GENERAL pool rather than the nature one: the reason these are
 # here is the political story, and the nature lane has its own feeds. Giving a
