@@ -635,6 +635,55 @@ def test_backfill_shows_filter_is_case_insensitive_and_trims():
     assert len(wanted) == 3
 
 
+# --- Constituency Watch backup cron ------------------------------------------
+
+
+def test_backup_cron_does_not_send_a_second_digest():
+    """Dom was getting two Constituency Watch emails every Monday. Two crons
+    fire by design, ~1h apart, and the backup is meant to be a FAILOVER. The
+    old check only skipped when the backup found nothing new - and an hour
+    later the local feeds have always published something, so it sent a
+    second, thinner digest every week."""
+    import datetime as dt
+
+    from constituency import hours_since_last_digest
+
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def state(delta):
+        return {"last_digest_at": (now - delta).isoformat()}
+
+    assert hours_since_last_digest(state(dt.timedelta(minutes=62)), 3) is not None, (
+        "the backup cron, ~1h behind the primary, must NOT send"
+    )
+    assert hours_since_last_digest(state(dt.timedelta(minutes=40)), 3) is not None
+
+
+def test_a_week_later_and_a_first_ever_run_both_send():
+    """The guard must not be so wide that it eats next Monday, or so narrow
+    that a fresh install never sends at all."""
+    import datetime as dt
+
+    from constituency import hours_since_last_digest
+
+    now = dt.datetime.now(dt.timezone.utc)
+    assert hours_since_last_digest({}, 3) is None, "no digest ever sent - must send"
+    assert hours_since_last_digest(
+        {"last_digest_at": (now - dt.timedelta(days=7)).isoformat()}, 3
+    ) is None, "next Monday must send"
+
+
+def test_the_primary_failing_still_lets_the_backup_through():
+    """The whole point of the second cron. If the primary never sent,
+    last_digest_at is untouched and the backup must do the full run."""
+    import datetime as dt
+
+    from constituency import hours_since_last_digest
+
+    stale = {"last_digest_at": (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)).isoformat()}
+    assert hours_since_last_digest(stale, 3) is None
+
+
 if __name__ == "__main__":
     passed = 0
     for name, fn in sorted(globals().items()):

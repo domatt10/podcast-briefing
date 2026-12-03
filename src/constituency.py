@@ -237,9 +237,31 @@ def render_digest(date_label: str, sections: list[dict]) -> tuple[str, str, str]
 # -------------------------------------------------------------------- main --
 
 
+
+def hours_since_last_digest(state: dict, block_days: int) -> float | None:
+    """Hours since the last digest went out, or None if it is time to send.
+
+    None means "go ahead": no digest has ever been sent, or the last one is
+    older than the block window. A number means a digest went out recently and
+    the caller is the backup cron, which should do nothing at all.
+    """
+    last = state.get("last_digest_at")
+    if not last:
+        return None
+    since = datetime.now(timezone.utc) - datetime.fromisoformat(last)
+    if since >= timedelta(days=block_days):
+        return None
+    return since.total_seconds() / 3600
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-email", action="store_true", help="print digest text instead of sending")
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help="run even if a digest already went out this cycle. For a manual "
+        "re-send; the Monday backup cron must NEVER pass this.",
+    )
     args = ap.parse_args()
 
     cfg = load_config()
@@ -250,6 +272,26 @@ def main() -> None:
 
     today = date.today()
     date_label = f"{today:%A} {today.day} {today:%B %Y}"
+
+    # BACKUP CRON: stop here, before fetching anything.
+    #
+    # Two cron entries fire each Monday because GitHub's scheduler has no
+    # delivery guarantee. The backup is meant to be a FAILOVER - it should do
+    # the work only if the primary never did. It was behaving as a second
+    # EDITION instead, and sent a second digest every week: the old check
+    # skipped only when the backup found NOTHING new, and an hour later the
+    # local feeds have always published a few more items.
+    #
+    # It must exit HERE rather than at the email step, because fetching marks
+    # everything it sees as seen ("never re-surfaced", below). Suppressing
+    # only the email would archive those items and silently swallow them: they
+    # would never appear in any digest, this week or later.
+    if not args.no_email and not args.force:
+        hrs = hours_since_last_digest(state, cw.get("resend_block_days", 3))
+        if hrs is not None:
+            print(f"[cw] a digest went out {hrs:.1f}h ago - this is the backup "
+                  "cron doing its job; exiting without fetching or sending")
+            return
 
     sections = []
     for geo in cfg["constituency_geographies"]:
@@ -300,19 +342,13 @@ def main() -> None:
                 encoding="utf-8",
             )
 
-    # Backup-cron protection: a second run on the same day finds nothing new;
-    # don't send an empty "quiet" digest hours after the real one.
-    any_content = any(s["leads"] or s["briefs"] for s in sections)
-    last = state.get("last_digest_at")
-    recently_sent = last and (
-        datetime.now(timezone.utc) - datetime.fromisoformat(last)
-    ) < timedelta(days=3)
-
+    # The recently-sent case already returned above, before anything was
+    # fetched or marked seen. What is left is the genuinely quiet week: send
+    # it anyway, so a silent Monday is a deliberate "nothing this week"
+    # rather than an email that failed to arrive.
     subject, text, html = render_digest(date_label, sections)
     if args.no_email:
         print("\n" + text)
-    elif not any_content and recently_sent:
-        print("[cw] nothing new and a digest went out recently - skipping email")
     else:
         send_email(subject, text, html, cfg["email"])
         state["last_digest_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")

@@ -353,6 +353,14 @@ filter = "energy"
 recency = "when:14d"            # appended to every query at fetch time
 max_leads_per_geography = 5     # cap so a noisy geography can't swamp the digest
 state_memory_weeks = 5          # how far back "previously reported" context reaches
+# Two cron entries fire each Monday because GitHub's scheduler has no delivery
+# guarantee. Within this many days of a digest going out, a run exits straight
+# away without fetching or sending - that is what makes the second cron a
+# FAILOVER rather than a second edition. Until 2026-12-03 it only skipped when
+# the backup found nothing new, which never happened, so a second thinner
+# digest went out every single week. Three days comfortably covers the ~1h gap
+# between the two crons while leaving next Monday clear.
+resend_block_days = 3
 
 [[constituency_geographies]]
 name = "Celtic Sea & Welsh waters"
