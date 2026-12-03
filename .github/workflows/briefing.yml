@@ -87,11 +87,19 @@ jobs:
           # 2026-07-29. Every other archive push in this repo already retried;
           # this was the gap.
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/archive_key -o IdentitiesOnly=yes"
+          # The archive's own .gitattributes union-merges index.md, the other
+          # append-only file two writers both add to. state.json is NOT
+          # union-merged and must never be: a textual merge of JSON can produce
+          # a file that commits cleanly and parses as nonsense. If state.json
+          # ever genuinely conflicts, the rebase SHOULD fail and this step
+          # SHOULD exit 1 - a loud failure is right, because the alternative is
+          # a corrupt ledger and a duplicate briefing.
           for i in 1 2 3; do
             git push && exit 0
             echo "push rejected (attempt $i) - rebasing onto the other writer"
-            git pull --rebase
+            git pull --rebase || { git rebase --abort || true; echo "rebase conflicted - aborted"; }
           done
+          echo "could not push the archive after 3 attempts - state.json is NOT persisted"
           exit 1
 
       - name: Heartbeat commit (keeps the schedule alive; metadata only)
@@ -102,10 +110,17 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add run-log.txt
           git commit -m "Run log: $(date -u +%Y-%m-%d)"
+          # .gitattributes union-merges this file, so two runs appending on the
+          # same day rebase cleanly instead of conflicting (2026-12-02). The
+          # abort is a belt-and-braces: without it a conflicted rebase leaves
+          # the tree mid-rebase and the next two attempts fail on that instead
+          # of on the push, which hides the real reason in the log.
           for i in 1 2 3; do
             git push && exit 0
-            git pull --rebase
+            echo "run-log push rejected (attempt $i) - rebasing onto the other writer"
+            git pull --rebase || { git rebase --abort || true; echo "rebase conflicted - aborted"; }
           done
+          echo "could not push the run log after 3 attempts"
           exit 1
 
       - name: Tripwire — fail the run if no episode survived

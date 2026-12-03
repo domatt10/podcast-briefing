@@ -1,0 +1,14 @@
+# run-log.txt is an append-only heartbeat: one line per run, always at the end.
+# When two briefing runs land close together - GitHub's own cron firing early
+# and the external trigger firing at 03:47 - both append at the same place and
+# a plain rebase conflicts. That is what failed on 2026-12-02: the briefing
+# itself was fine (the first run sent it, the second correctly found "already
+# sent"), but the heartbeat push could not rebase, the job exited 1, and the
+# healthcheck fired a false alarm.
+#
+# A union merge keeps BOTH sides' lines, which is exactly right for a log and
+# wrong for almost anything else. Do not extend this to state.json or any
+# other JSON: union-merging it would produce an invalid file that still looks
+# committable. JSON must keep the default behaviour, where a real conflict
+# stops the push loudly.
+run-log.txt merge=union
