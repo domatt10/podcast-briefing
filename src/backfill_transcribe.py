@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-from config import data_dir, load_config
+from config import bound_network_waits, data_dir, load_config
 from download import download_audio, slug
 from feeds import Episode
 from transcribe import ensure_readable, transcribe
@@ -33,6 +33,7 @@ def main() -> None:
         "Leftovers are simply picked up by the next idempotent run.",
     )
     args = ap.parse_args()
+    bound_network_waits()  # no feed fetch may hang the run (see config.py)
     t0 = time.time()
 
     cfg = load_config()

@@ -25,6 +25,14 @@ concurrency:
 permissions:
   contents: write          # heartbeat run-log commit to this repo
 
+# Unbuffered, for every step in every job. Python block-buffers stdout when it
+# is piped, so the log is normally a buffer rather than a live record - and a
+# buffer dies with the process. On 2026-12-18 a hung run was killed at the job
+# timeout and took five hours of output to the grave, leaving nothing to
+# diagnose. Set at workflow level so no step can be missed.
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   briefing:
     runs-on: ubuntu-latest

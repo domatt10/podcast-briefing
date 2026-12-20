@@ -22,7 +22,7 @@ from html import escape
 import feedparser
 from bs4 import BeautifulSoup
 
-from config import FEED_USER_AGENT, archive_dir, load_config
+from config import FEED_USER_AGENT, archive_dir, bound_network_waits, load_config
 from emailer import send_email
 from news import _article_text
 from summarise import _call_with_backoff, genai, model_ladder
@@ -263,6 +263,7 @@ def main() -> None:
         "re-send; the Monday backup cron must NEVER pass this.",
     )
     args = ap.parse_args()
+    bound_network_waits()  # no feed fetch may hang the run (see config.py)
 
     cfg = load_config()
     cw = cfg["constituency"]

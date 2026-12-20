@@ -28,7 +28,7 @@ import os
 import sys
 
 import render
-from config import archive_dir, load_config
+from config import archive_dir, bound_network_waits, load_config
 from download import slug
 from emailer import send_email
 from feeds import fetch_episodes
@@ -230,6 +230,7 @@ def main() -> None:
         "before the PyAV break of 2026-09-30).",
     )
     args = ap.parse_args()
+    bound_network_waits()  # no feed fetch may hang the run (see config.py)
 
     cfg = load_config()
     archive = archive_dir(cfg)

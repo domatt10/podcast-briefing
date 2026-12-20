@@ -18,7 +18,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from config import archive_dir, data_dir, load_config
+from config import archive_dir, bound_network_waits, data_dir, load_config
 from download import download_audio, slug
 from emailer import send_email
 from feeds import fetch_episodes
@@ -171,6 +171,7 @@ def main() -> None:
         help="write a JSON outcome summary here for CI to check after the push",
     )
     args = ap.parse_args()
+    bound_network_waits()  # no feed fetch may hang the run (see config.py)
     started = time.time()
 
     cfg = load_config()

@@ -13,7 +13,7 @@ import subprocess
 from datetime import date, timedelta
 from pathlib import Path
 
-from config import load_config
+from config import bound_network_waits, load_config
 from download import slug
 from feeds import fetch_episodes
 
@@ -66,6 +66,7 @@ def main() -> None:
         "sweeping up every other feed's gaps in the same window.",
     )
     args = ap.parse_args()
+    bound_network_waits()  # no feed fetch may hang the run (see config.py)
 
     cfg = load_config()
     archive = Path(args.archive)

@@ -692,3 +692,58 @@ if __name__ == "__main__":
             print(f"  ok  {name}")
             passed += 1
     print(f"\n{passed} tests passed")
+
+
+# --- Network waits are bounded (2026-12-18 regression guard) ---------------
+#
+# feedparser passes no timeout to urllib and Python's default socket timeout is
+# None, so a feed that accepts the connection and then goes silent blocks
+# forever. On 2026-12-18 that killed the 03:47 run at the 300-minute job
+# timeout, which banks nothing, so no morning briefing went out. These tests
+# fail if the bound is removed or if an entry point stops applying it.
+
+
+def test_bound_network_waits_sets_a_finite_default():
+    import socket
+
+    from config import FEED_TIMEOUT_SECONDS, bound_network_waits
+
+    before = socket.getdefaulttimeout()
+    try:
+        socket.setdefaulttimeout(None)  # the unsafe state we are guarding against
+        bound_network_waits()
+        assert socket.getdefaulttimeout() == FEED_TIMEOUT_SECONDS
+        assert 0 < FEED_TIMEOUT_SECONDS <= 120, "a feed fetch must not be able to eat the run"
+    finally:
+        socket.setdefaulttimeout(before)
+
+
+def test_every_networked_entry_point_bounds_its_waits():
+    """Each entry point that fetches anything must call bound_network_waits().
+
+    Checked as source text, not by running main(): these are the five scripts
+    that reach the network, and a new one added without the call is the exact
+    way 2026-12-18 comes back.
+    """
+    networked = [
+        "run.py",
+        "constituency.py",
+        "catchup.py",
+        "backfill_plan.py",
+        "backfill_transcribe.py",
+    ]
+    missing = [
+        f for f in networked
+        if "bound_network_waits()" not in (ROOT / "src" / f).read_text(encoding="utf-8")
+    ]
+    assert not missing, f"entry points not bounding network waits: {missing}"
+
+
+def test_workflows_run_python_unbuffered():
+    """A buffered log dies with the process and tells you nothing afterwards."""
+    unset = [
+        wf.name
+        for wf in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+        if "PYTHONUNBUFFERED" not in wf.read_text(encoding="utf-8")
+    ]
+    assert not unset, f"workflows that would lose their log on a kill: {unset}"
